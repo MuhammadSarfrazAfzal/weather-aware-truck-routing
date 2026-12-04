@@ -193,6 +193,22 @@ class HeatGrid:
     cells: list[tuple[int, int, LonLat]]  # (row, col, position)
 
 
+def _enclosed_holes(inside: set[tuple[int, int]], rows: int, cols: int) -> set[tuple[int, int]]:
+    """Cells outside the corridor but fully surrounded by it (the gaps between
+    diverging routes). Flood-fill the outside from the lattice edge; whatever the
+    fill cannot reach is a hole."""
+    outside: set[tuple[int, int]] = set()
+    stack = [(i, j) for i in range(rows) for j in (0, cols - 1)] + [(i, j) for j in range(cols) for i in (0, rows - 1)]
+    while stack:
+        c = stack.pop()
+        if c in outside or c in inside or not (0 <= c[0] < rows and 0 <= c[1] < cols):
+            continue
+        outside.add(c)
+        i, j = c
+        stack += [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]
+    return {(i, j) for i in range(rows) for j in range(cols)} - inside - outside
+
+
 def _heatmap_grid(lines: list[list[LonLat]]) -> HeatGrid:
     """Grid points within the corridor around the route lines."""
     pts = [p for line in lines for p in line]
@@ -213,12 +229,14 @@ def _heatmap_grid(lines: list[list[LonLat]]) -> HeatGrid:
         lat0, lon0 = min_lat - pad_lat, min_lon - pad_lon
         rows = int((max_lat + pad_lat - lat0) / dlat) + 1
         cols = int((max_lon + pad_lon - lon0) / dlon) + 1
-        cells = []
-        for i in range(rows):
-            for j in range(cols):
-                p = (lon0 + j * dlon, lat0 + i * dlat)
-                if any(distance_to_polyline_mi(p, line) <= half_width for line in lines):
-                    cells.append((i, j, p))
+        inside = {
+            (i, j)
+            for i in range(rows)
+            for j in range(cols)
+            if any(distance_to_polyline_mi((lon0 + j * dlon, lat0 + i * dlat), line) <= half_width for line in lines)
+        }
+        inside |= _enclosed_holes(inside, rows, cols)
+        cells = [(i, j, (lon0 + j * dlon, lat0 + i * dlat)) for i, j in sorted(inside)]
         # Too many points for one forecast request budget: widen the lattice
         # rather than dropping points, so the field has no holes.
         if len(cells) <= HEATMAP_MAX_POINTS:
