@@ -2,6 +2,8 @@
 
 ![Corridor planner](frontend/public/site/planner.jpg)
 
+**Live:** https://frontend-liart-one-99.vercel.app (API: https://backend-cvou.vercel.app/api/health)
+
 Corridor is a React + Django app that helps a truck driver choose the safest route for a trip, based on the
 **forecast along the way at the time the truck will actually be there**, the **load weight** and
 **travel time**.
@@ -169,6 +171,13 @@ container (WhiteNoise serves the static build), so there is one URL and no CORS.
 | `VITE_MAPBOX_TOKEN` | same token (build arg, frontend bundle) |
 | `DJANGO_SECRET_KEY` | random string |
 | `DJANGO_ALLOWED_HOSTS` | your domain, e.g. `myapp.up.railway.app` |
+
+**Vercel (live setup):** two projects from this repo. The `backend` project (root `backend/`)
+runs Django as a Python function. Set `MAPBOX_TOKEN` and `DJANGO_SECRET_KEY` there; `*.vercel.app`
+hosts are accepted automatically, and production never runs with `DEBUG` on. The `frontend` project
+(root `frontend/`) builds with `VITE_MAPBOX_TOKEN`. Its `vercel.json` proxies `/api/*` to the
+backend, so the browser stays on one origin with no CORS, and sends every page path to
+`index.html` for the client-side router.
 
 **Render (free):** the repo includes `render.yaml`. In Render choose *New → Blueprint*, pick this
 repo, and enter the Mapbox token for `MAPBOX_TOKEN` and `VITE_MAPBOX_TOKEN`. The secret key is
