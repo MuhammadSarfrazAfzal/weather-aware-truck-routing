@@ -1,45 +1,65 @@
-@import '@fontsource/ibm-plex-sans/400.css';
-@import '@fontsource/ibm-plex-sans/500.css';
-@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/poppins/600-italic.css';
+@import '@fontsource/poppins/700-italic.css';
+@import '@fontsource/poppins/800-italic.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/dm-sans/400.css';
+@import '@fontsource/dm-sans/500.css';
+@import '@fontsource/dm-sans/600.css';
+@import '@fontsource/dm-sans/700.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 
 /*
- * Design tokens. A dark "night dispatch" palette: the map is dark so weather
- * and risk colours carry the screen, and the UI chrome stays out of the way.
- * Risk colours are the only saturated colours in the interface.
+ * Corridor brand tokens.
+ *
+ * Palette: Light Gray paper, Black ink, Violet as the brand accent, and Dusk
+ * Blue, Coral Orange and Sage Green as supporting colours. Risk colours are
+ * tuned to sit in that family while staying unambiguous on a map; No Travel is
+ * black: the road is closed.
  */
 :root {
-  --bg: #0b1215;
-  --panel: #0f181c;
-  --raise: #142126;
-  --raise-2: #1a2a30;
-  --line: #1f3038;
-  --line-2: #2b414a;
-  --ink: #e7eff1;
-  --ink-2: #a3b6bc;
-  --ink-3: #6c8790;
-  --signal: #f4f1e8; /* primary action: warm white */
-  --focus: #7cc6d6;
+  --paper: #f0f0f0;
+  --card: #ffffff;
+  --ink: #0f0f0f;
+  --ink-2: #4b4b4b;
+  --ink-3: #8a8a8a;
+  --line: #e4e4e4;
+  --line-2: #d4d4d4;
 
-  --risk-0: #3fbf86;
-  --risk-1: #e9c046;
-  --risk-2: #f08c3c;
-  --risk-3: #e5484d;
-  --risk-4: #c264e8;
+  --violet: #804098;
+  --violet-deep: #5f2a74;
+  --violet-soft: #f3eaf6;
+  --dusk: #4f6c98;
+  --coral: #d68565;
+  --sage: #a4b171;
 
-  --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --risk-0: #6e8f3d;
+  --risk-1: #d9a520;
+  --risk-2: #d8703f;
+  --risk-3: #c8323c;
+  --risk-4: #0f0f0f;
+
+  /* planner surface aliases */
+  --bg: var(--paper);
+  --panel: var(--card);
+  --raise: #f6f6f6;
+  --raise-2: #efefef;
+  --signal: var(--ink);
+  --on-signal: #ffffff;
+  --focus: var(--violet);
+
+  --display: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --radius: 6px;
+  --radius: 8px;
 
-  color-scheme: dark;
+  color-scheme: light;
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--paper);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'ss02';
 }
 
 * {
@@ -50,7 +70,7 @@ html,
 body,
 #root {
   margin: 0;
-  height: 100%;
+  min-height: 100%;
 }
 
 button,
@@ -60,11 +80,48 @@ select {
   color: inherit;
 }
 
+a {
+  color: inherit;
+}
+
 ::selection {
-  background: rgb(124 198 214 / 0.35);
+  background: rgb(128 64 152 / 0.22);
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--violet);
   outline-offset: 2px;
+}
+
+/* Brand display type: geometric, bold, italic. */
+.display {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Logo lockup, shared by the site and the planner. */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.logo svg {
+  flex: none;
+}
+.logo-word {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.logo.invert {
+  color: #fff;
+}
+.logo.invert svg rect {
+  fill: #fff;
 }
