@@ -89,4 +89,6 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+    # urllib3 logs full request URLs on retry, which include the Mapbox token.
+    "loggers": {"urllib3": {"level": "ERROR"}},
 }
