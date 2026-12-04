@@ -150,6 +150,12 @@ export function buildHeatField(hm: Heatmap): HeatField {
 
   const luts = {} as Record<HeatMetric, Uint8ClampedArray>
   const image = new ImageData(width, height)
+  // Frames are painted here, then blurred slightly onto the map's canvas: the
+  // blur rounds off the lattice's diamond-shaped steps between risk zones.
+  const scratch = document.createElement('canvas')
+  scratch.width = width
+  scratch.height = height
+  const scratchCtx = scratch.getContext('2d')!
 
   return {
     width,
@@ -188,7 +194,11 @@ export function buildHeatField(hm: Heatmap): HeatField {
         out[o + 2] = lut[li + 2]
         out[o + 3] = lut[li + 3] * edge * edge
       }
-      ctx.putImageData(image, 0, 0)
+      scratchCtx.putImageData(image, 0, 0)
+      ctx.clearRect(0, 0, width, height)
+      ctx.filter = `blur(${PX_PER_CELL * 0.55}px)`
+      ctx.drawImage(scratch, 0, 0)
+      ctx.filter = 'none'
     },
   }
 }
