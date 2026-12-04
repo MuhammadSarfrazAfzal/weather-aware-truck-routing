@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAPBOX_TOKEN } from '../lib/api'
 import { formatDayTime, formatDuration } from '../lib/format'
 import { reverseGeocode } from '../lib/places'
-import { RISK_COLOR_EXPR, riskColor, riskLabel } from '../lib/risk'
+import { RISK_COLOR_EXPR, onRiskColor, riskColor, riskLabel } from '../lib/risk'
 import { boundsOf, positionAt } from '../lib/route'
 import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, RiskLevel } from '../lib/types'
 import { buildHeatField, type HeatField } from '../lib/heatField'
@@ -31,8 +31,9 @@ interface Props {
 type FC = GeoJSON.FeatureCollection
 const EMPTY: FC = { type: 'FeatureCollection', features: [] }
 const FIT_PADDING = { top: 70, bottom: 200, left: 70, right: 70 }
-const INK = '#0b1215'
-const ROUTE_GREY = '#5d767e'
+const INK = '#0f0f0f'
+const CASING = '#ffffff'
+const ROUTE_GREY = '#9a9ea6'
 
 export function MapView(props: Props) {
   const { plan, heatmap, hour, sliderStart, metric, selectedId, focused, origin, destination } = props
@@ -54,7 +55,7 @@ export function MapView(props: Props) {
     if (!container.current || !MAPBOX_TOKEN) return
     const map = new mapboxgl.Map({
       container: container.current,
-      style: 'mapbox://styles/mapbox/dark-v11',
+      style: 'mapbox://styles/mapbox/light-v11',
       center: [-98.5, 39.5],
       zoom: 3.6,
       attributionControl: true,
@@ -169,7 +170,7 @@ export function MapView(props: Props) {
     map.setFilter('route-risk', isSel as any)
     map.setPaintProperty('route-casing', 'line-width', ['case', isSel, 10, 6] as any)
     map.setLayoutProperty('route-casing', 'line-sort-key', ['case', isSel, 10, ['-', 5, ['get', 'rank']]] as any)
-    map.setPaintProperty('route-labels', 'text-color', ['case', isSel, INK, '#d5e1e4'] as any)
+    map.setPaintProperty('route-labels', 'text-color', ['case', isSel, '#ffffff', INK] as any)
     map.setLayoutProperty('route-labels', 'icon-image', ['case', isSel, 'pill-on', 'pill'] as any)
     map.setLayoutProperty('route-labels', 'symbol-sort-key', ['case', isSel, 0, 1] as any)
     map.setPaintProperty('checkpoints', 'circle-radius', [
@@ -226,7 +227,7 @@ export function MapView(props: Props) {
         type: 'raster',
         source: 'heat-field',
         paint: {
-          'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.92, 11, 0.3],
+          'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8, 1, 11, 0.35],
           'raster-resampling': 'linear',
           'raster-fade-duration': 0,
         },
@@ -322,8 +323,8 @@ function addPill(map: mapboxgl.Map, id: string, fill: string, stroke: string) {
 }
 
 function addLayers(map: mapboxgl.Map) {
-  addPill(map, 'pill', '#142126', '#3a545e')
-  addPill(map, 'pill-on', '#f4f1e8', '#f4f1e8')
+  addPill(map, 'pill', '#ffffff', '#cfcfcf')
+  addPill(map, 'pill-on', '#0f0f0f', '#0f0f0f')
   const firstSymbol = map.getStyle().layers?.find((l) => l.type === 'symbol')?.id
   for (const id of ['heat', 'routes', 'segments', 'checkpoints', 'labels', 'trucks']) {
     map.addSource(id, { type: 'geojson', data: EMPTY })
@@ -348,7 +349,7 @@ function addLayers(map: mapboxgl.Map) {
       type: 'line',
       source: 'routes',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': INK, 'line-width': 6, 'line-opacity': 0.9 },
+      paint: { 'line-color': CASING, 'line-width': 6, 'line-opacity': 0.95 },
     },
     firstSymbol,
   )
@@ -380,7 +381,7 @@ function addLayers(map: mapboxgl.Map) {
     paint: {
       'circle-color': RISK_COLOR_EXPR,
       'circle-radius': 5,
-      'circle-stroke-color': INK,
+      'circle-stroke-color': CASING,
       'circle-stroke-width': 1.5,
     },
   })
@@ -399,7 +400,7 @@ function addLayers(map: mapboxgl.Map) {
       'text-allow-overlap': true,
       'icon-allow-overlap': true,
     },
-    paint: { 'text-color': '#d5e1e4' },
+    paint: { 'text-color': INK },
   })
   map.addLayer({
     id: 'trucks',
@@ -407,8 +408,8 @@ function addLayers(map: mapboxgl.Map) {
     source: 'trucks',
     paint: {
       'circle-radius': 10,
-      'circle-color': '#f4f1e8',
-      'circle-stroke-color': INK,
+      'circle-color': INK,
+      'circle-stroke-color': CASING,
       'circle-stroke-width': 2,
     },
   })
@@ -423,7 +424,7 @@ function addLayers(map: mapboxgl.Map) {
       'text-allow-overlap': true,
       'icon-allow-overlap': true,
     },
-    paint: { 'text-color': INK },
+    paint: { 'text-color': '#ffffff' },
   })
 }
 
@@ -460,7 +461,7 @@ function bindEvents(
           .setHTML(
             `<div class="pop-title">Forecast ${formatDayTime(new Date(p.sliderStart.getTime() + h * 3600_000))}</div>
              <div>Wind ${pr[`w${h}`]} mph · Rain ${Number(pr[`p${h}`]).toFixed(2)} · Snow ${Number(pr[`s${h}`]).toFixed(2)} in/hr</div>
-             <div><span class="risk-pill" style="background:${riskColor(risk)}">${riskLabel(risk)}</span></div>`,
+             <div><span class="risk-pill" style="background:${riskColor(risk)};color:${onRiskColor(risk)}">${riskLabel(risk)}</span></div>`,
           )
           .addTo(map)
         return
@@ -539,7 +540,7 @@ function checkpointHtml(routeName: string, cp: Checkpoint): string {
       <tr${drv('snow')}><td>Snow</td><td>${w.snow_in_hr.toFixed(2)} in/hr</td></tr>
       <tr><td>Temp</td><td>${w.temp_f.toFixed(0)}°F</td></tr>
     </table>
-    <div class="pop-risk"><span class="risk-pill" style="background:${riskColor(cp.risk)}">${cp.risk_label}</span>
+    <div class="pop-risk"><span class="risk-pill" style="background:${riskColor(cp.risk)};color:${onRiskColor(cp.risk)}">${cp.risk_label}</span>
     ${cp.load_adjusted ? '<small>raised by heavy-load wind rule</small>' : ''}</div>`
 }
 

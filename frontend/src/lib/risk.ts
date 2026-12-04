@@ -1,16 +1,18 @@
 import type { RiskKey, RiskLevel } from './types'
 
-/** Risk levels and their colours. Tuned to read on the dark basemap and panels. */
+/** Risk levels and their colours, in the Corridor palette. No Travel is black: the road is closed. */
 export const RISK_LEVELS: { level: RiskLevel; key: RiskKey; label: string; short: string; color: string }[] = [
-  { level: 0, key: 'low', label: 'Low', short: 'Low', color: '#3fbf86' },
-  { level: 1, key: 'moderate', label: 'Moderate', short: 'Mod', color: '#e9c046' },
-  { level: 2, key: 'high', label: 'High', short: 'High', color: '#f08c3c' },
-  { level: 3, key: 'severe', label: 'Severe', short: 'Sev', color: '#e5484d' },
-  { level: 4, key: 'no_travel', label: 'No Travel', short: 'No Trv', color: '#c264e8' },
+  { level: 0, key: 'low', label: 'Low', short: 'Low', color: '#6e8f3d' },
+  { level: 1, key: 'moderate', label: 'Moderate', short: 'Mod', color: '#d9a520' },
+  { level: 2, key: 'high', label: 'High', short: 'High', color: '#d8703f' },
+  { level: 3, key: 'severe', label: 'Severe', short: 'Sev', color: '#c8323c' },
+  { level: 4, key: 'no_travel', label: 'No Travel', short: 'No Trv', color: '#0f0f0f' },
 ]
 
 export const riskColor = (r: RiskLevel) => RISK_LEVELS[r].color
 export const riskLabel = (r: RiskLevel) => RISK_LEVELS[r].label
+/** Text colour that reads on a risk colour fill. */
+export const onRiskColor = (r: RiskLevel) => (r === 1 ? '#0f0f0f' : '#ffffff')
 
 /** Mapbox expression mapping a numeric `risk` property to its colour. */
 export const RISK_COLOR_EXPR = [
