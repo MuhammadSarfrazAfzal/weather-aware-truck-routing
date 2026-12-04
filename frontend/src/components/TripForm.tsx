@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, memo } from 'react'
 import { defaultDeparture } from '../lib/format'
 import type { Interval, PlaceInput, PlanRequest } from '../lib/types'
 import { PlaceSearch } from './PlaceSearch'
@@ -34,13 +34,15 @@ function loadNote(lb: number): string {
   return 'Up to 30,000 lb: standard wind thresholds.'
 }
 
-export function TripForm({ loading, origin, destination, onOrigin, onDestination, onSubmit }: Props) {
+export const TripForm = memo(function TripForm({ loading, origin, destination, onOrigin, onDestination, onSubmit }: Props) {
   const [departure, setDeparture] = useState(defaultDeparture)
   const [load, setLoad] = useState('42000')
   const [interval, setSpacing] = useState<Interval>(25)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
+    // Close any open suggestion list so it doesn't cover the results.
+    ;(document.activeElement as HTMLElement | null)?.blur()
     onSubmit({
       origin: origin.place ?? origin.text,
       destination: destination.place ?? destination.text,
@@ -139,4 +141,4 @@ export function TripForm({ loading, origin, destination, onOrigin, onDestination
       </div>
     </form>
   )
-}
+})

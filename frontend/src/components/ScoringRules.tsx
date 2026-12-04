@@ -1,7 +1,8 @@
+import { memo } from 'react'
 import { RISK_LEVELS, RISK_TABLE } from '../lib/risk'
 
 /** The brief's risk table, load rules and ranking order, exactly as the backend applies them. */
-export function ScoringRules({ open = false }: { open?: boolean }) {
+export const ScoringRules = memo(function ScoringRules({ open = false }: { open?: boolean }) {
   return (
     <details className="rules" open={open}>
       <summary>
@@ -59,4 +60,4 @@ export function ScoringRules({ open = false }: { open?: boolean }) {
       </p>
     </details>
   )
-}
+})

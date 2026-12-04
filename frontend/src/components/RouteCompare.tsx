@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { formatDuration } from '../lib/format'
 import type { RouteOption } from '../lib/types'
 import { RiskStrip } from './RiskStrip'
@@ -9,7 +10,7 @@ interface Props {
 }
 
 /** All three options side by side, on the exact criteria the ranking uses. */
-export function RouteCompare({ routes, selectedId, onSelect }: Props) {
+export const RouteCompare = memo(function RouteCompare({ routes, selectedId, onSelect }: Props) {
   return (
     <section className="compare" aria-label="Compare routes">
       <div className="section-head">
@@ -62,4 +63,4 @@ export function RouteCompare({ routes, selectedId, onSelect }: Props) {
       </ol>
     </section>
   )
-}
+})

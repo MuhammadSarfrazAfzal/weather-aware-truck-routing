@@ -1,10 +1,11 @@
+import { memo } from 'react'
 import { formatDayTime, formatDuration } from '../lib/format'
 import { riskColor } from '../lib/risk'
 import type { Plan, RouteOption } from '../lib/types'
 import { RiskStrip } from './RiskStrip'
 
 /** The answer first: which route to take, why, and what it costs. */
-export function Recommendation({ plan, route }: { plan: Plan; route: RouteOption }) {
+export const Recommendation = memo(function Recommendation({ plan, route }: { plan: Plan; route: RouteOption }) {
   const m = route.summary.miles_by_risk
   return (
     <section className="reco" aria-labelledby="reco-title">
@@ -60,4 +61,4 @@ export function Recommendation({ plan, route }: { plan: Plan; route: RouteOption
       </div>
     </section>
   )
-}
+})

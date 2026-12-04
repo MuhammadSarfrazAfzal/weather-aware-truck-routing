@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { formatTime } from '../lib/format'
 import { riskColor } from '../lib/risk'
 import type { Checkpoint, RouteOption } from '../lib/types'
@@ -9,7 +10,7 @@ interface Props {
   onFocus: (cp: Checkpoint) => void
 }
 
-export function CheckpointTable({ route, intervalMi, focused, onFocus }: Props) {
+export const CheckpointTable = memo(function CheckpointTable({ route, intervalMi, focused, onFocus }: Props) {
   const flagged = route.checkpoints.filter((c) => c.risk > 0).length
   return (
     <section className="checkpoints" aria-label={`${route.name} checkpoints`}>
@@ -74,4 +75,4 @@ export function CheckpointTable({ route, intervalMi, focused, onFocus }: Props) 
       </div>
     </section>
   )
-}
+})
