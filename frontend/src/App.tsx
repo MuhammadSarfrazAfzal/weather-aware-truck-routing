@@ -4,10 +4,10 @@ import { ForecastSlider } from './components/ForecastSlider'
 import { Legend } from './components/Legend'
 import { MapView } from './components/MapView'
 import { RouteCards } from './components/RouteCards'
-import { TripForm } from './components/TripForm'
+import { TripForm, type PlaceState } from './components/TripForm'
 import { fetchHeatmap, planTrip } from './lib/api'
 import { formatDayTime, formatLoad } from './lib/format'
-import type { Checkpoint, HeatMetric, Heatmap, Plan, PlanRequest } from './lib/types'
+import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, PlanRequest } from './lib/types'
 import './App.css'
 
 const HOURS = 49
@@ -23,7 +23,40 @@ export default function App() {
   const [hour, setHour] = useState(0)
   const [metric, setMetric] = useState<HeatMetric>('risk')
   const [playing, setPlaying] = useState(false)
+  const [origin, setOrigin] = useState<PlaceState>({ text: '', place: null })
+  const [destination, setDestination] = useState<PlaceState>({ text: '', place: null })
   const inflight = useRef<AbortController | null>(null)
+
+  /** Choosing a new endpoint makes the current routes stale, so clear them. */
+  const clearPlan = useCallback(() => {
+    inflight.current?.abort()
+    setPlan(null)
+    setHeatmap(null)
+    setFocused(null)
+    setPlaying(false)
+    setLoading(false)
+    setHeatLoading(false)
+  }, [])
+
+  const changeOrigin = useCallback(
+    (p: PlaceState) => {
+      setOrigin(p)
+      if (p.place) clearPlan()
+    },
+    [clearPlan],
+  )
+  const changeDestination = useCallback(
+    (p: PlaceState) => {
+      setDestination(p)
+      if (p.place) clearPlan()
+    },
+    [clearPlan],
+  )
+  const pickOnMap = useCallback(
+    (which: 'origin' | 'destination', place: PlaceInput) =>
+      (which === 'origin' ? changeOrigin : changeDestination)({ text: place.label, place }),
+    [changeOrigin, changeDestination],
+  )
 
   const submit = useCallback(async (req: PlanRequest) => {
     inflight.current?.abort()
@@ -34,6 +67,9 @@ export default function App() {
     setPlaying(false)
     try {
       const p = await planTrip(req, ctrl.signal)
+      // Free-text entries were geocoded by the server: show what it resolved to.
+      setOrigin((o) => (o.place ? o : { text: p.origin.label, place: p.origin }))
+      setDestination((d) => (d.place ? d : { text: p.destination.label, place: p.destination }))
       setPlan(p)
       setSelectedId(p.recommended_route_id)
       setFocused(null)
@@ -85,7 +121,14 @@ export default function App() {
           </div>
         </header>
 
-        <TripForm loading={loading} onSubmit={submit} />
+        <TripForm
+          loading={loading}
+          origin={origin}
+          destination={destination}
+          onOrigin={changeOrigin}
+          onDestination={changeDestination}
+          onSubmit={submit}
+        />
 
         {error && (
           <div className="alert error" role="alert">
@@ -131,6 +174,7 @@ export default function App() {
           <section className="intro">
             <h2>How it works</h2>
             <ol>
+              <li>Search any city, address, airport or landmark worldwide, or click the map to drop a pin.</li>
               <li>Gets up to 3 route options for the trip.</li>
               <li>Places a checkpoint every 10, 25 or 50 miles and estimates when the truck reaches it.</li>
               <li>Checks the hourly forecast at that place and time, then rates wind, rain and snow risk (heavy loads raise wind risk).</li>
@@ -152,6 +196,9 @@ export default function App() {
           onSelect={setSelectedId}
           focused={focused}
           onFocus={onFocus}
+          origin={origin.place}
+          destination={destination.place}
+          onPick={pickOnMap}
         />
         {plan && <Legend metric={metric} />}
         {plan && sliderStart && (

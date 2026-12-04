@@ -3,27 +3,30 @@ import { defaultDeparture } from '../lib/format'
 import type { Interval, PlaceInput, PlanRequest } from '../lib/types'
 import { PlaceSearch } from './PlaceSearch'
 
-interface Props {
-  loading: boolean
-  onSubmit: (req: PlanRequest) => void
-}
-
-interface PlaceState {
+export interface PlaceState {
   text: string
   place: PlaceInput | null
 }
 
+interface Props {
+  loading: boolean
+  origin: PlaceState
+  destination: PlaceState
+  onOrigin: (p: PlaceState) => void
+  onDestination: (p: PlaceState) => void
+  onSubmit: (req: PlanRequest) => void
+}
+
 const EXAMPLES: [string, string][] = [
   ['Denver, CO', 'Salt Lake City, UT'],
+  ['Lahore, Pakistan', 'Islamabad, Pakistan'],
   ['Dallas, TX', 'Denver, CO'],
-  ['Chicago, IL', 'Minneapolis, MN'],
+  ['Paris, France', 'Berlin, Germany'],
 ]
 
 const INTERVALS: Interval[] = [10, 25, 50]
 
-export function TripForm({ loading, onSubmit }: Props) {
-  const [origin, setOrigin] = useState<PlaceState>({ text: '', place: null })
-  const [destination, setDestination] = useState<PlaceState>({ text: '', place: null })
+export function TripForm({ loading, origin, destination, onOrigin, onDestination, onSubmit }: Props) {
   const [departure, setDeparture] = useState(defaultDeparture)
   const [load, setLoad] = useState('42000')
   const [interval, setSpacing] = useState<Interval>(25)
@@ -40,8 +43,8 @@ export function TripForm({ loading, onSubmit }: Props) {
   }
 
   const swap = () => {
-    setOrigin(destination)
-    setDestination(origin)
+    onOrigin(destination)
+    onDestination(origin)
   }
 
   return (
@@ -49,18 +52,20 @@ export function TripForm({ loading, onSubmit }: Props) {
       <div className="od">
         <PlaceSearch
           label="Origin"
+          marker="origin"
           value={origin.text}
-          placeholder="City, address or ZIP"
-          onChange={(text, place) => setOrigin({ text, place })}
+          placeholder="Search any city, address or place"
+          onChange={(text, place) => onOrigin({ text, place })}
         />
         <button type="button" className="swap" onClick={swap} title="Swap origin and destination" aria-label="Swap">
           ⇅
         </button>
         <PlaceSearch
           label="Destination"
+          marker="destination"
           value={destination.text}
-          placeholder="City, address or ZIP"
-          onChange={(text, place) => setDestination({ text, place })}
+          placeholder="Search any city, address or place"
+          onChange={(text, place) => onDestination({ text, place })}
         />
       </div>
 
@@ -120,8 +125,8 @@ export function TripForm({ loading, onSubmit }: Props) {
             type="button"
             className="link"
             onClick={() => {
-              setOrigin({ text: o, place: null })
-              setDestination({ text: d, place: null })
+              onOrigin({ text: o, place: null })
+              onDestination({ text: d, place: null })
             }}
           >
             {o.split(',')[0]} → {d.split(',')[0]}
