@@ -1,16 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { Brand } from './components/Brand'
 import { CheckpointTable } from './components/CheckpointTable'
-import { ForecastSlider } from './components/ForecastSlider'
-import { Legend } from './components/Legend'
+import { ForecastDock } from './components/ForecastDock'
 import { MapView } from './components/MapView'
-import { RouteCards } from './components/RouteCards'
+import { Recommendation } from './components/Recommendation'
+import { RouteCompare } from './components/RouteCompare'
+import { ScoringRules } from './components/ScoringRules'
 import { TripForm, type PlaceState } from './components/TripForm'
 import { fetchHeatmap, planTrip } from './lib/api'
 import { formatDayTime, formatLoad } from './lib/format'
 import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, PlanRequest } from './lib/types'
 import './App.css'
 
-const HOURS = 49
+const HOURS = 49 // forecast frames: 0..48 h after departure
 
 export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -103,6 +105,12 @@ export default function App() {
   const selected = plan?.routes.find((r) => r.id === selectedId) ?? null
   const best = plan?.routes.find((r) => r.recommended) ?? null
 
+  const trip = useMemo(() => {
+    if (!plan || !selected || !sliderStart) return null
+    const from = (new Date(plan.departure).getTime() - sliderStart.getTime()) / 3600_000
+    return { label: selected.name, from, to: from + selected.duration_s / 3600 }
+  }, [plan, selected, sliderStart])
+
   const onFocus = useCallback((routeId: string, cp: Checkpoint) => {
     setSelectedId(routeId)
     setFocused({ routeId, index: cp.index })
@@ -110,15 +118,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <header className="brand">
-          <div className="logo" aria-hidden>
-            ⛟
-          </div>
-          <div>
-            <h1>Weather-Aware Truck Routing</h1>
-            <p>Pick the safest route for the forecast, your load and your schedule.</p>
-          </div>
+      <aside className="panel">
+        <header className="panel-head">
+          <Brand />
         </header>
 
         <TripForm
@@ -131,58 +133,59 @@ export default function App() {
         />
 
         {error && (
-          <div className="alert error" role="alert">
+          <div className="alert" role="alert">
             {error}
           </div>
         )}
 
-        {plan && best && (
-          <section className="results">
-            <div className="summary">
-              <div className="summary-title">
-                <span className="badge best">Recommended</span> {best.name}
-              </div>
-              <div className="summary-trip">
-                {plan.origin.label.split(',')[0]} → {plan.destination.label.split(',')[0]} · departs{' '}
-                {formatDayTime(plan.departure)} · {formatLoad(plan.load_lb)} · checkpoints every {plan.interval_mi} mi
-              </div>
+        {loading && (
+          <div className="skeleton" aria-busy="true" aria-label="Planning">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+
+        {plan && best && !loading && (
+          <div className="results">
+            <div className="trip-line">
+              {plan.origin.label.split(',')[0]} → {plan.destination.label.split(',')[0]}
+              <span>
+                {formatDayTime(plan.departure)} · {formatLoad(plan.load_lb)}
+              </span>
             </div>
+            <Recommendation plan={plan} route={best} />
+            <RouteCompare routes={plan.routes} selectedId={selectedId} onSelect={setSelectedId} />
             {plan.notes.map((n) => (
-              <div key={n} className="alert note">
+              <p key={n} className="note">
                 {n}
-              </div>
+              </p>
             ))}
-
-            <RouteCards routes={plan.routes} selectedId={selectedId} onSelect={setSelectedId} />
-
             {selected && (
-              <details className="cp-section" open>
-                <summary>
-                  {selected.name} checkpoints <span className="muted">({selected.checkpoints.length})</span>
-                </summary>
-                <CheckpointTable
-                  route={selected}
-                  focused={focused?.routeId === selected.id ? focused.index : null}
-                  onFocus={(cp) => onFocus(selected.id, cp)}
-                />
-              </details>
+              <CheckpointTable
+                route={selected}
+                intervalMi={plan.interval_mi}
+                focused={focused?.routeId === selected.id ? focused.index : null}
+                onFocus={(cp) => onFocus(selected.id, cp)}
+              />
             )}
-          </section>
+          </div>
         )}
 
         {!plan && !loading && (
-          <section className="intro">
-            <h2>How it works</h2>
-            <ol>
-              <li>Search any city, address, airport or landmark worldwide, or click the map to drop a pin.</li>
-              <li>Gets up to 3 route options for the trip.</li>
-              <li>Places a checkpoint every 10, 25 or 50 miles and estimates when the truck reaches it.</li>
-              <li>Checks the hourly forecast at that place and time, then rates wind, rain and snow risk (heavy loads raise wind risk).</li>
-              <li>Recommends the route with the fewest Severe miles, then High miles, then lowest average risk, then shortest time.</li>
-            </ol>
-          </section>
+          <div className="intro">
+            <p>
+              Enter a trip and Corridor checks the forecast where the truck will be, when it gets there, on up to
+              three routes. It recommends the one with the least dangerous weather, then the fastest.
+            </p>
+          </div>
         )}
-        <footer className="credits">Routing &amp; geocoding: Mapbox · Forecasts: Open-Meteo</footer>
+
+        <ScoringRules key={plan ? 'plan' : 'empty'} open={!plan && !loading} />
+
+        <footer className="credits">
+          Routing &amp; geocoding: Mapbox · Forecasts: Open-Meteo
+        </footer>
       </aside>
 
       <main className="map-area">
@@ -200,9 +203,8 @@ export default function App() {
           destination={destination.place}
           onPick={pickOnMap}
         />
-        {plan && <Legend metric={metric} />}
         {plan && sliderStart && (
-          <ForecastSlider
+          <ForecastDock
             start={sliderStart}
             hours={HOURS}
             hour={hour}
@@ -212,9 +214,15 @@ export default function App() {
             metric={metric}
             onMetric={setMetric}
             loading={heatLoading}
+            trip={trip}
           />
         )}
-        {loading && <div className="map-loading">Fetching routes and forecasts…</div>}
+        {!plan && !loading && <div className="map-hint">Search above, or click the map to drop a pin</div>}
+        {loading && (
+          <div className="map-loading" role="status">
+            <span className="spinner" aria-hidden /> Fetching routes and sampling forecasts…
+          </div>
+        )}
       </main>
     </div>
   )
