@@ -118,6 +118,7 @@ export default function App() {
     setSelectedId(routeId)
     setFocused({ routeId, index: cp.index })
   }, [])
+  const onFocusSelected = useCallback((cp: Checkpoint) => onFocus(selectedId, cp), [onFocus, selectedId])
 
   return (
     <div className="app">
@@ -173,7 +174,7 @@ export default function App() {
                 route={selected}
                 intervalMi={plan.interval_mi}
                 focused={focused?.routeId === selected.id ? focused.index : null}
-                onFocus={(cp) => onFocus(selected.id, cp)}
+                onFocus={onFocusSelected}
               />
             )}
           </div>
