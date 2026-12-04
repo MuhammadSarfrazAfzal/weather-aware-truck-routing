@@ -3,9 +3,10 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAPBOX_TOKEN } from '../lib/api'
 import { formatDayTime } from '../lib/format'
+import { reverseGeocode } from '../lib/places'
 import { RISK_COLOR_EXPR, ROUTE_COLORS, riskColor, riskLabel } from '../lib/risk'
 import { boundsOf, positionAt } from '../lib/route'
-import type { Checkpoint, HeatMetric, Heatmap, Plan, RiskLevel } from '../lib/types'
+import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, RiskLevel } from '../lib/types'
 import { heatColorExpr } from './heatScales'
 
 mapboxgl.accessToken = MAPBOX_TOKEN
@@ -20,6 +21,11 @@ interface Props {
   onSelect: (id: string) => void
   focused: { routeId: string; index: number } | null
   onFocus: (routeId: string, cp: Checkpoint) => void
+  /** Origin/destination picked in the search boxes (shown before any route is planned). */
+  origin: PlaceInput | null
+  destination: PlaceInput | null
+  /** Called when the user sets a point by clicking the map. */
+  onPick: (which: 'origin' | 'destination', place: PlaceInput) => void
 }
 
 type FC = GeoJSON.FeatureCollection
@@ -27,7 +33,7 @@ const EMPTY: FC = { type: 'FeatureCollection', features: [] }
 const FIT_PADDING = { top: 60, bottom: 190, left: 60, right: 230 }
 
 export function MapView(props: Props) {
-  const { plan, heatmap, hour, sliderStart, metric, selectedId, focused } = props
+  const { plan, heatmap, hour, sliderStart, metric, selectedId, focused, origin, destination } = props
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const popupRef = useRef<mapboxgl.Popup | null>(null)
@@ -68,8 +74,6 @@ export function MapView(props: Props) {
     const map = mapRef.current
     if (!map || !ready) return
     popupRef.current?.remove()
-    markersRef.current.forEach((m) => m.remove())
-    markersRef.current = []
     const src = (id: string) => map.getSource(id) as GeoJSONSource
     if (!plan) {
       ;['routes', 'segments', 'checkpoints', 'trucks'].forEach((id) => src(id).setData(EMPTY))
@@ -103,17 +107,47 @@ export function MapView(props: Props) {
         })),
       ),
     })
-    for (const [place, cls] of [
-      [plan.origin, 'pin origin'],
-      [plan.destination, 'pin destination'],
-    ] as const) {
-      const el = document.createElement('div')
-      el.className = cls
-      el.title = place.label
-      markersRef.current.push(new mapboxgl.Marker({ element: el }).setLngLat([place.lon, place.lat]).addTo(map))
-    }
     map.fitBounds(boundsOf(plan.routes.map((r) => r.geometry)), { padding: FIT_PADDING, duration: 900 })
   }, [plan, ready])
+
+  // --- origin/destination pins: shown as soon as a place is chosen ----------
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
+    const pins = [
+      [origin, 'origin'],
+      [destination, 'destination'],
+    ] as const
+    for (const [place, kind] of pins) {
+      if (!place) continue
+      // Mapbox positions the marker element with a CSS transform, so the shape lives in a child.
+      const el = document.createElement('div')
+      el.className = 'pin-wrap'
+      el.title = place.label
+      el.innerHTML = `<div class="pin ${kind}"></div>`
+      const anchor = kind === 'destination' ? 'bottom' : 'center'
+      markersRef.current.push(
+        new mapboxgl.Marker({ element: el, anchor }).setLngLat([place.lon, place.lat]).addTo(map),
+      )
+    }
+    if (live.current.plan) return // the route view already frames the trip
+    if (origin && destination) {
+      map.fitBounds(
+        boundsOf([
+          [
+            [origin.lon, origin.lat],
+            [destination.lon, destination.lat],
+          ],
+        ]),
+        { padding: { top: 100, bottom: 100, left: 100, right: 100 }, maxZoom: 10, duration: 900 },
+      )
+    } else if (origin || destination) {
+      const p = (origin ?? destination)!
+      map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 8), duration: 900 })
+    }
+  }, [origin, destination, ready])
 
   // --- highlight the selected route ----------------------------------------
   useEffect(() => {
@@ -346,9 +380,47 @@ function bindEvents(
       }
     }
     const routeHit = hits.find((f) => f.layer?.id === 'route-casing')
-    if (routeHit) p.onSelect(routeHit.properties!.route)
-    popupRef.current?.remove()
+    if (routeHit) {
+      p.onSelect(routeHit.properties!.route)
+      popupRef.current?.remove()
+      return
+    }
+    showPickPopup(map, popupRef, e.lngLat, live)
   })
+}
+
+/** Click on empty map: "Set as origin / destination", like dropping a pin in Google Maps. */
+function showPickPopup(
+  map: mapboxgl.Map,
+  popupRef: React.RefObject<mapboxgl.Popup | null>,
+  at: mapboxgl.LngLat,
+  live: React.RefObject<Props>,
+) {
+  popupRef.current?.remove()
+  const el = document.createElement('div')
+  el.className = 'pick-pop'
+  el.innerHTML = `
+    <div class="pick-name">Dropped pin</div>
+    <div class="pick-coords">${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}</div>
+    <div class="pick-actions">
+      <button type="button" data-which="origin"><span class="dot origin"></span>Set as origin</button>
+      <button type="button" data-which="destination"><span class="dot destination"></span>Set as destination</button>
+    </div>`
+  let place: PlaceInput = { label: `${at.lat.toFixed(4)}, ${at.lng.toFixed(4)}`, lon: at.lng, lat: at.lat }
+  reverseGeocode(at.lng, at.lat)
+    .then((s) => {
+      place = { label: s.label, lon: at.lng, lat: at.lat }
+      el.querySelector('.pick-name')!.textContent = s.name
+      if (s.detail) el.querySelector('.pick-coords')!.textContent = s.detail
+    })
+    .catch(() => {})
+  el.querySelectorAll<HTMLButtonElement>('button[data-which]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      live.current.onPick(btn.dataset.which as 'origin' | 'destination', place)
+      popupRef.current?.remove()
+    }),
+  )
+  popupRef.current = new mapboxgl.Popup({ offset: 6, maxWidth: '260px' }).setLngLat(at).setDOMContent(el).addTo(map)
 }
 
 function checkpointHtml(routeName: string, cp: Checkpoint): string {
