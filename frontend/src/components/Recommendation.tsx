@@ -34,7 +34,10 @@ export function Recommendation({ plan, route }: { plan: Plan; route: RouteOption
         </div>
         <div>
           <dt>Worst</dt>
-          <dd style={{ color: riskColor(route.summary.max_risk) }}>{route.summary.max_risk_label}</dd>
+          <dd className="dot-label">
+            <i style={{ background: riskColor(route.summary.max_risk) }} />
+            {route.summary.max_risk_label}
+          </dd>
         </div>
       </dl>
 

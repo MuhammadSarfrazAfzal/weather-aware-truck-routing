@@ -36,7 +36,9 @@ export function CheckpointTable({ route, intervalMi, focused, onFocus }: Props) 
           <tbody>
             {route.checkpoints.map((cp) => {
               const drv = (k: 'wind' | 'rain' | 'snow') =>
-                cp.drivers.includes(k) ? { color: riskColor(cp.risk), fontWeight: 600 } : undefined
+                cp.drivers.includes(k)
+                  ? { color: 'var(--ink)', fontWeight: 600, boxShadow: `inset 0 -2px 0 ${riskColor(cp.risk)}` }
+                  : undefined
               return (
                 <tr
                   key={cp.index}
@@ -54,7 +56,7 @@ export function CheckpointTable({ route, intervalMi, focused, onFocus }: Props) 
                   <td style={drv('rain')}>{cp.weather.rain_in_hr.toFixed(2)}</td>
                   <td style={drv('snow')}>{cp.weather.snow_in_hr.toFixed(2)}</td>
                   <td>
-                    <span className="risk-cell" style={{ color: riskColor(cp.risk) }}>
+                    <span className="risk-cell">
                       <i style={{ background: riskColor(cp.risk) }} />
                       {cp.risk_label}
                     </span>
