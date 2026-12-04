@@ -69,12 +69,16 @@ export interface Plan {
   load_lb: number
   interval_mi: Interval
   recommended_route_id: string
+  /** Set when the safest route is not the fastest: what the extra time buys. */
+  tradeoff: string | null
   routes: RouteOption[] // sorted best first
   corridor: LonLat[][]
   notes: string[]
 }
 
 export interface HeatPoint {
+  row: number
+  col: number
   lon: number
   lat: number
   risk: RiskLevel[]
@@ -87,6 +91,8 @@ export interface Heatmap {
   start: string
   hours: number
   spacing_mi: number
+  /** The regular lat/lon lattice the points sit on (row = lat step, col = lon step). */
+  grid: { lat0: number; lon0: number; dlat: number; dlon: number; rows: number; cols: number }
   points: HeatPoint[]
 }
 
