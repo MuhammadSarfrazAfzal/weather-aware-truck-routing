@@ -73,7 +73,7 @@ export function Home() {
       <section className="hero">
         <div className="wrap hero-inner">
           <p className="pill-label">
-            <span className="pill-dot" /> Forecast at every checkpoint, for the hour you get there
+            <span className="pill-dot" /> The forecast for the hour you get there
           </p>
           <h1 className="display hero-title">
             Every mile, forecast <br className="br-wide" />
@@ -94,7 +94,7 @@ export function Home() {
         </div>
         <div className="hero-stage">
           <div className="wrap">
-            <BrowserFrame src="/site/planner.png" alt="The Corridor planner: three routes on a map with the risk heatmap and the recommended route" className="hero-shot" />
+            <BrowserFrame src="/site/planner.jpg" alt="The Corridor planner: three routes on a map with the risk heatmap and the recommended route" className="hero-shot" />
           </div>
         </div>
       </section>
@@ -152,14 +152,14 @@ export function Home() {
       <section className="wrap shots">
         <div className="shot-pair">
           <figure className="shot">
-            <img src="/site/recommendation.png" alt="Recommendation card and route comparison" loading="lazy" />
+            <img src="/site/recommendation.jpg" alt="Recommendation card and route comparison" loading="lazy" />
             <figcaption>
               <b>The answer first.</b> One recommended route, the reason in plain words, and what the extra time buys
               when safety wins over speed.
             </figcaption>
           </figure>
           <figure className="shot">
-            <img src="/site/heatmap.png" alt="Wind forecast heatmap around the routes" loading="lazy" />
+            <img src="/site/heatmap.jpg" alt="Weather risk heatmap around the routes" loading="lazy" />
             <figcaption>
               <b>Weather where you will be.</b> Risk, wind, rain or snow across the corridor, hour by hour, with every
               truck placed where it would be at that time.
