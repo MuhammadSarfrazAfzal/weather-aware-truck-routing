@@ -16,9 +16,18 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
 
 
+# Hosting platforms set these; production there never runs in debug mode, even
+# if a local .env with DJANGO_DEBUG=true was copied into the platform's settings.
+ON_VERCEL = bool(os.getenv("VERCEL"))
+ON_PLATFORM = ON_VERCEL or bool(os.getenv("RENDER"))
+PRODUCTION = os.getenv("VERCEL_ENV") == "production" or bool(os.getenv("RENDER"))
+
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
-DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+DEBUG = not PRODUCTION and os.getenv("DJANGO_DEBUG", "false" if ON_PLATFORM else "true").lower() == "true"
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+if ON_VERCEL:
+    # Production alias, per-deployment and per-branch URLs are all *.vercel.app.
+    ALLOWED_HOSTS.append(".vercel.app")
 # Render sets the service's public hostname; accept it without extra config.
 if os.getenv("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://backend-cvou.vercel.app/api/:path*" },
+    { "source": "/((?!assets/|site/|favicon).*)", "destination": "/index.html" }
+  ]
+}

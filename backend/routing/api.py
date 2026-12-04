@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
+from django.conf import settings
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -76,7 +77,8 @@ def _resolve(place) -> mapbox.Place:
 
 @api_view(["GET"])
 def health(request):
-    return Response({"status": "ok"})
+    # Report whether the Mapbox token is configured (never the token itself).
+    return Response({"status": "ok", "mapbox_configured": bool(settings.MAPBOX_TOKEN)})
 
 
 @api_view(["POST"])
