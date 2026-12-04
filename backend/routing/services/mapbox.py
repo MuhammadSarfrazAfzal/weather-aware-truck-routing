@@ -86,7 +86,7 @@ def geocode(query: str) -> Place:
     cache_key = "geo:" + hashlib.sha1(query.lower().encode()).hexdigest()
     if cached := cache.get(cache_key):
         return cached
-    data = _get(GEOCODE_URL, {"q": query, "limit": 1, "country": "us,ca,mx"})
+    data = _get(GEOCODE_URL, {"q": query, "limit": 1, "types": "place,locality,postcode,address,region,country"})
     features = data.get("features") or []
     if not features:
         raise ServiceError(f'Could not find a location for "{query}".')
