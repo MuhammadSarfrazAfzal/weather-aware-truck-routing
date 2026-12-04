@@ -36,7 +36,7 @@ DIRECTIONS_URL = "https://api.mapbox.com/directions/v5/mapbox/driving/{coords}"
 TIMEOUT_S = 15
 
 TARGET_ROUTES = 3
-MAX_DETOUR_RATIO = 1.6  # reject a forced alternative >60% slower than the fastest route
+MAX_DETOUR_RATIO = 1.75  # reject a forced alternative >75% slower than the fastest route
 MAX_OVERLAP = 0.8  # reject a forced alternative sharing >80% of its length with another
 
 
