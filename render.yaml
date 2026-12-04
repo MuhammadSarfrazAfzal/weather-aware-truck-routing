@@ -1,0 +1,16 @@
+# Render blueprint: one Docker web service serving the React app and the Django API.
+services:
+  - type: web
+    name: corridor
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: MAPBOX_TOKEN # backend: geocoding and directions
+        sync: false
+      - key: VITE_MAPBOX_TOKEN # frontend build: map tiles (same public pk. token)
+        sync: false
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
