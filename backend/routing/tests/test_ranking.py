@@ -47,7 +47,9 @@ def test_travel_time_is_last_tiebreak():
     b = route("b", [L, L, L], duration_h=8)
     r = rank_routes([a, b])
     assert r.recommended.route_id == "b"
-    assert "travel time" in r.reasons["b"]
+    assert "faster route wins" in r.reasons["b"]
+    assert "slower" in r.reasons["a"]
+    assert r.tradeoff is None  # the pick is also the fastest
 
 
 def test_no_travel_ranks_below_severe():
@@ -68,3 +70,12 @@ def test_reasons_cover_every_route():
     r = rank_routes(rs, {"a": "Route A", "b": "Route B", "c": "Route C"})
     assert set(r.reasons) == {"a", "b", "c"}
     assert "Route A" in r.reasons["c"]
+
+
+def test_tradeoff_explains_extra_time_for_safety():
+    slow_safe = route("a", [L, L, L, L], duration_h=10.5)
+    fast_severe = route("b", [L, S, L, L], duration_h=10)
+    r = rank_routes([fast_severe, slow_safe], {"a": "Route A", "b": "Route B"})
+    assert r.recommended.route_id == "a"
+    assert r.tradeoff == "30m slower than Route B, for 20 mi fewer Severe miles."
+    assert r.reasons["b"] == "More Severe miles: 20 mi vs 0 mi on Route A."

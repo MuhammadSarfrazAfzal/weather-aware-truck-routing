@@ -172,6 +172,7 @@ def plan_trip(req: TripRequest) -> dict:
         "load_lb": req.load_lb,
         "interval_mi": req.interval_mi,
         "recommended_route_id": best.route_id,
+        "tradeoff": ranking.tradeoff,
         "routes": sorted(routes_out, key=lambda r: r["rank"]),
         "corridor": [_line(downsample_by_distance(r.coords, CORRIDOR_STEP_MI)) for r in raw_routes],
         "notes": notes,

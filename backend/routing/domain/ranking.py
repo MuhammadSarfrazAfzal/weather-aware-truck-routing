@@ -95,6 +95,8 @@ def summarize_route(
 class Ranking:
     order: list[RouteSummary]  # best first
     reasons: dict[str, str] = field(default_factory=dict)  # route_id -> explanation
+    # How the pick trades time for safety when it is not also the fastest route.
+    tradeoff: str | None = None
 
     @property
     def recommended(self) -> RouteSummary:
@@ -109,14 +111,6 @@ _CRITERIA = (
     ("duration_s", "travel time"),
 )
 
-_SUPERLATIVE = {
-    "no_travel_mi": "fewest",
-    "severe_mi": "fewest",
-    "high_mi": "fewest",
-    "avg_risk": "lowest",
-    "duration_s": "shortest",
-}
-
 
 def _deciding_criterion(a: RouteSummary, b: RouteSummary) -> int | None:
     """Index of the first criterion where a and b differ (None if tied)."""
@@ -129,10 +123,60 @@ def _deciding_criterion(a: RouteSummary, b: RouteSummary) -> int | None:
 def _fmt(attr: str, value: float) -> str:
     if attr == "duration_s":
         minutes = round(value / 60)
-        return f"{minutes // 60}h {minutes % 60:02d}m"
+        return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
     if attr == "avg_risk":
         return f"{value:.2f}"
+    if round(value, MILE_PRECISION) == 0:
+        return "0 mi"
     return f"{value:.0f} mi" if value >= 10 else f"{value:.1f} mi"
+
+
+def _why_best(best: RouteSummary, other: RouteSummary, other_name: str) -> str:
+    """Plain-language reason the best route beats ``other`` (its closest rival)."""
+    i = _deciding_criterion(best, other)
+    if i is None:
+        return f"Tied with {other_name} on every criterion."
+    attr = _CRITERIA[i][0]
+    b, o = _fmt(attr, getattr(best, attr)), _fmt(attr, getattr(other, attr))
+    if attr == "no_travel_mi":
+        return f"Least distance in No Travel conditions: {b} vs {o} on {other_name}."
+    if attr == "severe_mi":
+        return f"Fewest Severe miles: {b} vs {o} on {other_name}."
+    if attr == "high_mi":
+        return f"Same Severe mileage as {other_name}, and fewer High-risk miles: {b} vs {o}."
+    if attr == "avg_risk":
+        return f"Same Severe and High mileage as {other_name}, and lower average risk: {b} vs {o}."
+    return f"Weather risk is equal to {other_name}, so the faster route wins: {b} vs {o}."
+
+
+def _why_not(other: RouteSummary, best: RouteSummary, best_name: str) -> str:
+    """Plain-language reason ``other`` ranks below the recommended route."""
+    i = _deciding_criterion(best, other)
+    if i is None:
+        return f"Tied with {best_name}."
+    attr = _CRITERIA[i][0]
+    o, b = _fmt(attr, getattr(other, attr)), _fmt(attr, getattr(best, attr))
+    return {
+        "no_travel_mi": f"Crosses {o} of No Travel conditions ({best_name}: {b}).",
+        "severe_mi": f"More Severe miles: {o} vs {b} on {best_name}.",
+        "high_mi": f"More High-risk miles: {o} vs {b} on {best_name}.",
+        "avg_risk": f"Higher average risk: {o} vs {b} on {best_name}.",
+        "duration_s": f"Same weather risk, but slower: {o} vs {b} on {best_name}.",
+    }[attr]
+
+
+def _tradeoff(best: RouteSummary, fastest: RouteSummary, names: dict[str, str]) -> str | None:
+    """When safety wins over speed, say what the extra time buys."""
+    extra_s = best.duration_s - fastest.duration_s
+    if best is fastest or extra_s < 60:
+        return None
+    i = _deciding_criterion(best, fastest)
+    if i is None or _CRITERIA[i][0] == "duration_s":
+        return None
+    attr, label = _CRITERIA[i]
+    saved = getattr(fastest, attr) - getattr(best, attr)
+    gain = f"{_fmt(attr, saved)} fewer {label}" if attr != "avg_risk" else f"{saved:.2f} lower average risk"
+    return f"{_fmt('duration_s', extra_s)} slower than {names[fastest.route_id]}, for {gain}."
 
 
 def rank_routes(summaries: list[RouteSummary], names: dict[str, str] | None = None) -> Ranking:
@@ -141,34 +185,13 @@ def rank_routes(summaries: list[RouteSummary], names: dict[str, str] | None = No
     names = names or {s.route_id: s.route_id for s in summaries}
     order = sorted(summaries, key=RouteSummary.sort_key)
     best = order[0]
-    reasons: dict[str, str] = {}
+    best_name = names[best.route_id]
 
-    if len(order) == 1:
-        reasons[best.route_id] = "Only route available."
-    else:
-        runner_up = order[1]
-        i = _deciding_criterion(best, runner_up)
-        if i is None:
-            reasons[best.route_id] = "Tied with the alternatives on every criterion."
-        else:
-            attr, label = _CRITERIA[i]
-            ties = [tied_label for _, tied_label in _CRITERIA[:i]]
-            prefix = f"Tied on {', '.join(ties)}; " if ties else ""
-            text = (
-                f"{prefix}{_SUPERLATIVE[attr]} {label}: {_fmt(attr, getattr(best, attr))} "
-                f"vs {_fmt(attr, getattr(runner_up, attr))} on {names[runner_up.route_id]}."
-            )
-            reasons[best.route_id] = text[0].upper() + text[1:]
-
+    reasons = {
+        best.route_id: _why_best(best, order[1], names[order[1].route_id]) if len(order) > 1 else "Only route available."
+    }
     for other in order[1:]:
-        i = _deciding_criterion(best, other)
-        if i is None:
-            reasons[other.route_id] = f"Tied with {names[best.route_id]}."
-            continue
-        attr, label = _CRITERIA[i]
-        reasons[other.route_id] = (
-            f"{label[0].upper()}{label[1:]}: {_fmt(attr, getattr(other, attr))} "
-            f"vs {_fmt(attr, getattr(best, attr))} on {names[best.route_id]}."
-        )
+        reasons[other.route_id] = _why_not(other, best, best_name)
 
-    return Ranking(order=order, reasons=reasons)
+    fastest = min(summaries, key=lambda s: s.duration_s)
+    return Ranking(order=order, reasons=reasons, tradeoff=_tradeoff(best, fastest, names))
