@@ -35,7 +35,6 @@ export async function suggestPlaces(query: string, signal?: AbortSignal): Promis
     q: query,
     autocomplete: 'true',
     limit: '5',
-    country: 'us,ca,mx',
     types: 'place,locality,postcode,address',
     access_token: MAPBOX_TOKEN,
   })
