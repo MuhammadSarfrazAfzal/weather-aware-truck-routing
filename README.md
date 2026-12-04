@@ -4,7 +4,7 @@ A React + Django app that helps a truck driver choose the safest route for a tri
 **forecast along the way at the time the truck will actually be there**, the **load weight** and
 **travel time**.
 
-**Inputs:** origin, destination, departure date/time, load weight, checkpoint spacing (10/25/50 mi).
+**Inputs (any city or address worldwide):** origin, destination, departure date/time, load weight, checkpoint spacing (10/25/50 mi).
 
 **Output:** 3 route options on a map with weather checkpoints, ETAs and risk levels, plus a
 recommendation and the reason for it, and a corridor weather heatmap with a 0–48 h forecast slider.
@@ -29,7 +29,7 @@ Slider swaps a paint expression ◀───────────┘  (no req
 Mapbox Directions with `alternatives=true` returns **at most** 3 routes, and often only 2 on long
 trips. When it returns fewer than 3, the backend asks for routes **forced through a point offset to
 each side of the main route's midpoint**. It keeps a candidate only if it is genuinely different
-(≤80% overlap with an existing route) and reasonable (≤1.6× the fastest drive time). The UI labels
+(≤80% overlap with an existing route) and reasonable (≤1.75× the fastest drive time). The UI labels
 these routes "generated". If no reasonable third route exists, the app says so instead of inventing
 one.
 
