@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+backend/staticfiles/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Env (keep the .example files)
+.env
+.env.local
+.env.*.local
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.log
