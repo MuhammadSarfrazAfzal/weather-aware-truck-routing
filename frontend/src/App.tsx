@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Brand } from './components/Brand'
 import { CheckpointTable } from './components/CheckpointTable'
 import { ForecastDock } from './components/ForecastDock'
 import { MapView } from './components/MapView'
@@ -8,6 +7,9 @@ import { RouteCompare } from './components/RouteCompare'
 import { ScoringRules } from './components/ScoringRules'
 import { TripForm, type PlaceState } from './components/TripForm'
 import { fetchHeatmap, planTrip } from './lib/api'
+import { Link } from './lib/Link'
+import { useTitle } from './lib/nav'
+import { Logo } from './site/Logo'
 import { formatDayTime, formatLoad } from './lib/format'
 import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, PlanRequest } from './lib/types'
 import './App.css'
@@ -15,6 +17,7 @@ import './App.css'
 const HOURS = 49 // forecast frames: 0..48 h after departure
 
 export default function App() {
+  useTitle('Planner · Corridor')
   const [plan, setPlan] = useState<Plan | null>(null)
   const [heatmap, setHeatmap] = useState<Heatmap | null>(null)
   const [loading, setLoading] = useState(false)
@@ -120,7 +123,11 @@ export default function App() {
     <div className="app">
       <aside className="panel">
         <header className="panel-head">
-          <Brand />
+          <Logo size={28} />
+          <nav aria-label="Site">
+            <Link to="/method">Method</Link>
+            <Link to="/pricing">Pricing</Link>
+          </nav>
         </header>
 
         <TripForm
