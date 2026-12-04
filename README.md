@@ -1,6 +1,8 @@
-# Weather-Aware Truck Routing
+# Corridor: weather-aware truck routing
 
-A React + Django app that helps a truck driver choose the safest route for a trip, based on the
+![Corridor planner](frontend/public/site/planner.jpg)
+
+Corridor is a React + Django app that helps a truck driver choose the safest route for a trip, based on the
 **forecast along the way at the time the truck will actually be there**, the **load weight** and
 **travel time**.
 
@@ -15,6 +17,24 @@ postcode, airport, port or landmark anywhere in the world and pick from the sugg
 merge Mapbox Geocoding (cities and addresses, good at partial names) with Mapbox Search Box
 (airports and points of interest), in English.
 
+## The site
+
+| Path | Page |
+|---|---|
+| `/` | Product home: what Corridor does, how it scores, who it is for |
+| `/app` | The planner (lazy-loaded, so Mapbox GL only downloads when it is opened) |
+| `/method` | Every scoring rule, in the order the planner applies it |
+| `/pricing` | Free Driver plan (live). Fleet and Enterprise are marked "coming soon" |
+
+Django serves `index.html` for every non-API path, and a small history router
+(`frontend/src/lib/nav.ts`) picks the page.
+
+**Brand:** light paper (#F0F0F0) and ink (#0F0F0F) surfaces with a violet accent (#804098) plus
+dusk, coral and sage. Poppins italic for display type, DM Sans for UI, IBM Plex Mono for data. All
+fonts are self-hosted with `@fontsource`. The logo shows three routes between two points, with the
+recommended one in violet. Risk colours run green → amber → orange → red → black (No Travel is
+"road closed" black).
+
 ## How it works
 
 ```
@@ -28,7 +48,7 @@ Trip form ── POST /api/plan ─────────────▶   1. 
                                              6. Miles per risk level → rank → recommend
 Map, cards, table ◀── routes + checkpoints ─┘
 Heatmap ── POST /api/heatmap (corridor) ──▶  Grid around the routes × 49 hourly frames
-Slider swaps a paint expression ◀───────────┘  (no request per slider step)
+Slider repaints a canvas ◀──────────────────┘  (no request per slider step)
 ```
 
 ### 1. Routes
@@ -36,7 +56,7 @@ Mapbox Directions with `alternatives=true` returns **at most** 3 routes, and oft
 trips. When it returns fewer than 3, the backend asks for routes **forced through a point offset to
 each side of the main route's midpoint**. It keeps a candidate only if it is genuinely different
 (≤80% overlap with an existing route) and reasonable (≤1.75× the fastest drive time). The UI labels
-these routes "generated". If no reasonable third route exists, the app says so instead of inventing
+these routes "Alt". If no reasonable third route exists, the app says so instead of inventing
 one.
 
 ### 2. Checkpoints and ETAs
@@ -64,7 +84,7 @@ Open-Meteo hourly forecasts are fetched for every checkpoint of every route in b
 Load rules raise **wind** risk: 45–54 mph with a load over 30,000 lb is No Travel; 35–44 mph with a
 load over 40,000 lb is Severe; ≥55 mph is No Travel for any load. A checkpoint's risk is the
 **worst** of wind (after the load rules), rain and snow. The UI shows which factor drove it and
-whether a load rule applied (⚖).
+whether a load rule applied (`LOAD`).
 
 **Boundary convention:** the brief's bands share edges (rain 0.25 appears under both Moderate and
 High). A value exactly on a shared edge goes to the **higher** band. The exception is the top edge,
@@ -87,14 +107,20 @@ on Route B". If every route crosses No Travel, the app recommends the least-bad 
 driver to consider delaying.
 
 ### 6. Heatmap and slider
-The backend builds a grid of about 350 points inside a corridor around all routes (25–60 mi each
-side, scaled to trip length) and returns **all 49 hourly frames (0–48 h after departure) in one
-response**, already scored with the same risk and load rules. The map renders the grid as blurred,
-overlapping circles sized to the grid spacing at every zoom level, so the points read as a
-continuous field. Moving the slider (or pressing ▶) only swaps one paint expression
-(`['get', 'r18']`, …). Nothing is re-uploaded or re-fetched, so frames change instantly (about
-60 fps during playback). Layers: **Risk** (classified, load-aware), **Wind**, **Rain**, **Snow**.
-Truck markers show where each route's truck would be at the slider time.
+The backend lays a **regular lat/lon lattice** (at most 450 points) inside a corridor around all
+routes (25–60 mi each side, scaled to trip length). Gaps fully enclosed between diverging routes
+are filled in, and the spacing is widened rather than points dropped when the corridor is large. It
+returns the lattice geometry and **all 49 hourly frames (0–48 h after departure) in one
+response**, already scored with the same risk and load rules.
+
+The frontend (`frontend/src/lib/heatField.ts`) paints each frame into a small canvas. Each pixel
+bilinearly interpolates its four lattice neighbours, with rows spaced in Web Mercator so the image
+lines up with the map. The corridor edge fades out with neighbour coverage. Colours come from a
+256-entry lookup table per metric. The canvas is a Mapbox `canvas` source under the routes. Moving
+the slider (or pressing ▶ / the arrow keys) repaints the canvas and uploads it once. That costs
+about 0.4 ms per frame (measured in headless Chrome), and nothing is re-fetched. Layers: **Risk**
+(load-aware), **Wind**, **Rain**, **Snow**. Truck markers show where each route's truck would be at
+the slider time, and the timeline marks the trip's drive window.
 
 Colors on the heatmap encode the actual forecast value, not point density, so a color means the
 same thing as on a checkpoint.
@@ -126,7 +152,8 @@ cp .env.example .env.local      # put the same token in VITE_MAPBOX_TOKEN
 npm run dev                     # http://localhost:5173 (proxies /api to :8000)
 ```
 
-Tests (risk thresholds, load rules, ranking, checkpoints, ETA weather sampling):
+Tests (risk thresholds, load rules, ranking and explanations, checkpoints, ETA weather sampling,
+heatmap lattice, SPA routing):
 
 ```bash
 cd backend && pytest
