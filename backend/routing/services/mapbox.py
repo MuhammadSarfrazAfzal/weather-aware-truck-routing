@@ -28,6 +28,7 @@ from ..domain.geo import (
     offset_point,
 )
 from .errors import ServiceError
+from .http import describe, session
 
 log = logging.getLogger(__name__)
 
@@ -64,9 +65,9 @@ def _token() -> str:
 
 def _get(url: str, params: dict) -> dict:
     try:
-        resp = requests.get(url, params={**params, "access_token": _token()}, timeout=TIMEOUT_S)
+        resp = session.get(url, params={**params, "access_token": _token()}, timeout=TIMEOUT_S)
     except requests.RequestException as exc:
-        log.warning("Mapbox request failed: %s", exc)
+        log.warning("Mapbox request failed: %s", describe(exc))
         raise ServiceError("Could not reach the routing service. Please try again.", 502) from exc
     if resp.status_code in (401, 403):
         raise ServiceError("Routing service rejected our access token.", 502)

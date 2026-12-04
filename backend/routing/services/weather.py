@@ -26,6 +26,7 @@ from django.core.cache import cache
 
 from ..domain.geo import LonLat
 from .errors import ServiceError
+from .http import describe, session
 
 log = logging.getLogger(__name__)
 
@@ -89,9 +90,9 @@ def _fetch_batch(points: list[LonLat], start: datetime, hours: int) -> list[Hour
         "end_hour": _fmt(end),
     }
     try:
-        resp = requests.get(FORECAST_URL, params=params, timeout=TIMEOUT_S)
+        resp = session.get(FORECAST_URL, params=params, timeout=TIMEOUT_S)
     except requests.RequestException as exc:
-        log.warning("Open-Meteo request failed: %s", exc)
+        log.warning("Open-Meteo request failed: %s", describe(exc))
         raise ServiceError("Could not reach the weather service. Please try again.", 502) from exc
     if resp.status_code == 429:
         raise ServiceError("Weather service rate limit reached; try again shortly.", 503)
