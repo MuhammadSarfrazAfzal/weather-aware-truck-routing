@@ -179,7 +179,21 @@ def plan_trip(req: TripRequest) -> dict:
     }
 
 
-def _heatmap_grid(lines: list[list[LonLat]]) -> tuple[list[LonLat], float]:
+@dataclass
+class HeatGrid:
+    """A regular lat/lon lattice, kept only where it lies inside the corridor."""
+
+    lat0: float
+    lon0: float
+    dlat: float
+    dlon: float
+    rows: int
+    cols: int
+    spacing_mi: float
+    cells: list[tuple[int, int, LonLat]]  # (row, col, position)
+
+
+def _heatmap_grid(lines: list[list[LonLat]]) -> HeatGrid:
     """Grid points within the corridor around the route lines."""
     pts = [p for line in lines for p in line]
     min_lon, max_lon = min(p[0] for p in pts), max(p[0] for p in pts)
@@ -191,39 +205,41 @@ def _heatmap_grid(lines: list[list[LonLat]]) -> tuple[list[LonLat], float]:
     area = len(lines) * length_mi * 2 * half_width * 0.7  # routes overlap a lot
     spacing = max(4.0, math.sqrt(area / HEATMAP_TARGET_POINTS))
     mid_lat = (min_lat + max_lat) / 2
-    dlat = spacing / 69.0
-    dlon = spacing / (69.0 * max(0.2, math.cos(math.radians(mid_lat))))
-    pad_lat = half_width / 69.0
-    pad_lon = half_width / (69.0 * max(0.2, math.cos(math.radians(mid_lat))))
+    lon_scale = 69.0 * max(0.2, math.cos(math.radians(mid_lat)))
+    pad_lat, pad_lon = half_width / 69.0, half_width / lon_scale
 
-    grid: list[LonLat] = []
-    lat = min_lat - pad_lat
-    while lat <= max_lat + pad_lat:
-        lon = min_lon - pad_lon
-        while lon <= max_lon + pad_lon:
-            p = (lon, lat)
-            if any(distance_to_polyline_mi(p, line) <= half_width for line in lines):
-                grid.append(p)
-            lon += dlon
-        lat += dlat
-    if len(grid) > HEATMAP_MAX_POINTS:
-        step = len(grid) / HEATMAP_MAX_POINTS
-        grid = [grid[int(i * step)] for i in range(HEATMAP_MAX_POINTS)]
-    return grid, spacing
+    while True:
+        dlat, dlon = spacing / 69.0, spacing / lon_scale
+        lat0, lon0 = min_lat - pad_lat, min_lon - pad_lon
+        rows = int((max_lat + pad_lat - lat0) / dlat) + 1
+        cols = int((max_lon + pad_lon - lon0) / dlon) + 1
+        cells = []
+        for i in range(rows):
+            for j in range(cols):
+                p = (lon0 + j * dlon, lat0 + i * dlat)
+                if any(distance_to_polyline_mi(p, line) <= half_width for line in lines):
+                    cells.append((i, j, p))
+        # Too many points for one forecast request budget: widen the lattice
+        # rather than dropping points, so the field has no holes.
+        if len(cells) <= HEATMAP_MAX_POINTS:
+            return HeatGrid(lat0, lon0, dlat, dlon, rows, cols, spacing, cells)
+        spacing *= math.sqrt(len(cells) / HEATMAP_MAX_POINTS) * 1.02
 
 
 def corridor_heatmap(lines: list[list[LonLat]], departure: datetime, load_lb: float) -> dict:
     """Hourly weather + risk on a grid around the routes, hours 0..48 after departure."""
     start = weather.floor_hour(departure)
-    grid, spacing = _heatmap_grid(lines)
-    series = weather.fetch_hourly(grid, start, HEATMAP_HOURS)
+    grid = _heatmap_grid(lines)
+    series = weather.fetch_hourly([p for _, _, p in grid.cells], start, HEATMAP_HOURS)
 
     points = []
-    for p, s in zip(grid, series):
+    for (i, j, p), s in zip(grid.cells, series):
         n = min(HEATMAP_HOURS, len(s))
         risk = [int(assess(s.wind_mph[h], s.rain_in[h], s.snow_in[h], load_lb).risk) for h in range(n)]
         points.append(
             {
+                "row": i,
+                "col": j,
                 "lon": _r(p[0], 4),
                 "lat": _r(p[1], 4),
                 "risk": risk,
@@ -235,6 +251,15 @@ def corridor_heatmap(lines: list[list[LonLat]], departure: datetime, load_lb: fl
     return {
         "start": start.isoformat(),
         "hours": HEATMAP_HOURS,
-        "spacing_mi": round(spacing, 2),
+        "spacing_mi": round(grid.spacing_mi, 2),
+        # Lattice geometry, so the client can draw the field as a smooth image.
+        "grid": {
+            "lat0": _r(grid.lat0, 6),
+            "lon0": _r(grid.lon0, 6),
+            "dlat": _r(grid.dlat, 6),
+            "dlon": _r(grid.dlon, 6),
+            "rows": grid.rows,
+            "cols": grid.cols,
+        },
         "points": points,
     }
