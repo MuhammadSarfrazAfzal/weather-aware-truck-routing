@@ -170,6 +170,11 @@ container (WhiteNoise serves the static build), so there is one URL and no CORS.
 | `DJANGO_SECRET_KEY` | random string |
 | `DJANGO_ALLOWED_HOSTS` | your domain, e.g. `myapp.up.railway.app` |
 
+**Render (free):** the repo includes `render.yaml`. In Render choose *New → Blueprint*, pick this
+repo, and enter the Mapbox token for `MAPBOX_TOKEN` and `VITE_MAPBOX_TOKEN`. The secret key is
+generated, and Render's hostname is allowed automatically (`RENDER_EXTERNAL_HOSTNAME`). Free
+instances sleep when idle, so the first request after a pause takes about a minute.
+
 ## API
 
 `POST /api/plan`
