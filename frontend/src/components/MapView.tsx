@@ -2,12 +2,12 @@ import mapboxgl, { type GeoJSONSource } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAPBOX_TOKEN } from '../lib/api'
-import { formatDayTime } from '../lib/format'
+import { formatDayTime, formatDuration } from '../lib/format'
 import { reverseGeocode } from '../lib/places'
-import { RISK_COLOR_EXPR, ROUTE_COLORS, riskColor, riskLabel } from '../lib/risk'
+import { RISK_COLOR_EXPR, riskColor, riskLabel } from '../lib/risk'
 import { boundsOf, positionAt } from '../lib/route'
 import type { Checkpoint, HeatMetric, Heatmap, Plan, PlaceInput, RiskLevel } from '../lib/types'
-import { heatColorExpr } from './heatScales'
+import { buildHeatField, type HeatField } from '../lib/heatField'
 
 mapboxgl.accessToken = MAPBOX_TOKEN
 
@@ -30,7 +30,9 @@ interface Props {
 
 type FC = GeoJSON.FeatureCollection
 const EMPTY: FC = { type: 'FeatureCollection', features: [] }
-const FIT_PADDING = { top: 60, bottom: 190, left: 60, right: 230 }
+const FIT_PADDING = { top: 70, bottom: 200, left: 70, right: 70 }
+const INK = '#0b1215'
+const ROUTE_GREY = '#5d767e'
 
 export function MapView(props: Props) {
   const { plan, heatmap, hour, sliderStart, metric, selectedId, focused, origin, destination } = props
@@ -38,6 +40,7 @@ export function MapView(props: Props) {
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const popupRef = useRef<mapboxgl.Popup | null>(null)
   const markersRef = useRef<mapboxgl.Marker[]>([])
+  const fieldRef = useRef<{ field: HeatField; ctx: CanvasRenderingContext2D } | null>(null)
   const [ready, setReady] = useState(false)
 
   // Latest props for event handlers registered once.
@@ -51,7 +54,7 @@ export function MapView(props: Props) {
     if (!container.current || !MAPBOX_TOKEN) return
     const map = new mapboxgl.Map({
       container: container.current,
-      style: 'mapbox://styles/mapbox/light-v11',
+      style: 'mapbox://styles/mapbox/dark-v11',
       center: [-98.5, 39.5],
       zoom: 3.6,
       attributionControl: true,
@@ -76,14 +79,14 @@ export function MapView(props: Props) {
     popupRef.current?.remove()
     const src = (id: string) => map.getSource(id) as GeoJSONSource
     if (!plan) {
-      ;['routes', 'segments', 'checkpoints', 'trucks'].forEach((id) => src(id).setData(EMPTY))
+      ;['routes', 'segments', 'checkpoints', 'labels', 'trucks'].forEach((id) => src(id).setData(EMPTY))
       return
     }
     src('routes').setData({
       type: 'FeatureCollection',
       features: plan.routes.map((r) => ({
         type: 'Feature',
-        properties: { route: r.id, color: ROUTE_COLORS[r.id], rank: r.rank },
+        properties: { route: r.id, rank: r.rank },
         geometry: { type: 'LineString', coordinates: r.geometry },
       })),
     })
@@ -96,6 +99,15 @@ export function MapView(props: Props) {
           geometry: { type: 'LineString' as const, coordinates: s.coordinates },
         })),
       ),
+    })
+    // One label per route, staggered along the line so the three don't stack up.
+    src('labels').setData({
+      type: 'FeatureCollection',
+      features: plan.routes.map((r, i) => ({
+        type: 'Feature' as const,
+        properties: { route: r.id, label: `${r.id.toUpperCase()}   ${formatDuration(r.duration_s)}` },
+        geometry: { type: 'Point' as const, coordinates: pointAlong(r.geometry, [0.5, 0.36, 0.64][i] ?? 0.5) },
+      })),
     })
     src('checkpoints').setData({
       type: 'FeatureCollection',
@@ -127,9 +139,8 @@ export function MapView(props: Props) {
       el.className = 'pin-wrap'
       el.title = place.label
       el.innerHTML = `<div class="pin ${kind}"></div>`
-      const anchor = kind === 'destination' ? 'bottom' : 'center'
       markersRef.current.push(
-        new mapboxgl.Marker({ element: el, anchor }).setLngLat([place.lon, place.lat]).addTo(map),
+        new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([place.lon, place.lat]).addTo(map),
       )
     }
     if (live.current.plan) return // the route view already frames the trip
@@ -156,25 +167,34 @@ export function MapView(props: Props) {
     const isSel = ['==', ['get', 'route'], selectedId]
     map.setFilter('route-base', ['!=', ['get', 'route'], selectedId])
     map.setFilter('route-risk', isSel as any)
-    map.setPaintProperty('route-casing', 'line-width', ['case', isSel, 11, 7] as any)
+    map.setPaintProperty('route-casing', 'line-width', ['case', isSel, 10, 6] as any)
+    map.setLayoutProperty('route-casing', 'line-sort-key', ['case', isSel, 10, ['-', 5, ['get', 'rank']]] as any)
+    map.setPaintProperty('route-labels', 'text-color', ['case', isSel, INK, '#d5e1e4'] as any)
+    map.setLayoutProperty('route-labels', 'icon-image', ['case', isSel, 'pill-on', 'pill'] as any)
+    map.setLayoutProperty('route-labels', 'symbol-sort-key', ['case', isSel, 0, 1] as any)
     map.setPaintProperty('checkpoints', 'circle-radius', [
       'interpolate', ['linear'], ['zoom'],
       4, ['case', isSel, 4, 2.5],
       9, ['case', isSel, 8, 5],
     ] as any)
-    map.setPaintProperty('checkpoints', 'circle-opacity', ['case', isSel, 1, 0.75] as any)
+    map.setPaintProperty('checkpoints', 'circle-opacity', ['case', isSel, 1, 0.55] as any)
+    map.setPaintProperty('checkpoints', 'circle-stroke-opacity', ['case', isSel, 1, 0.55] as any)
     map.setLayoutProperty('checkpoints', 'circle-sort-key', ['case', isSel, 1, 0] as any)
   }, [selectedId, ready, plan])
 
-  // --- heatmap data ---------------------------------------------------------
+  // --- heatmap data: hover targets + the smooth field image ------------------
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
+    if (map.getLayer('heat-field')) map.removeLayer('heat-field')
+    if (map.getSource('heat-field')) map.removeSource('heat-field')
+    fieldRef.current = null
     const src = map.getSource('heat') as GeoJSONSource
     if (!heatmap) {
       src.setData(EMPTY)
       return
     }
+    // Invisible points carry each lattice cell's hourly values for the hover tooltip.
     src.setData({
       type: 'FeatureCollection',
       features: heatmap.points.map((p) => {
@@ -188,18 +208,46 @@ export function MapView(props: Props) {
         return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }
       }),
     })
-    // Size each blurred dot to the grid spacing so neighbours blend into a continuous field.
-    const midLat = heatmap.points.reduce((a, p) => a + p.lat, 0) / Math.max(1, heatmap.points.length)
+    const midLat = heatmap.grid.lat0 + (heatmap.grid.rows * heatmap.grid.dlat) / 2
     const metersPerPxZ0 = 156543.03 * Math.cos((midLat * Math.PI) / 180)
-    const r0 = (heatmap.spacing_mi * 1609.34 * 1.6) / metersPerPxZ0
+    const r0 = (heatmap.spacing_mi * 1609.34 * 0.6) / metersPerPxZ0
     map.setPaintProperty('heat', 'circle-radius', ['interpolate', ['exponential', 2], ['zoom'], 0, r0, 12, r0 * 4096])
+
+    const field = buildHeatField(heatmap)
+    const canvas = document.createElement('canvas')
+    canvas.width = field.width
+    canvas.height = field.height
+    const ctx = canvas.getContext('2d')!
+    field.draw(ctx, metric, hour)
+    map.addSource('heat-field', { type: 'canvas', canvas, coordinates: field.coordinates, animate: false })
+    map.addLayer(
+      {
+        id: 'heat-field',
+        type: 'raster',
+        source: 'heat-field',
+        paint: {
+          'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.92, 11, 0.3],
+          'raster-resampling': 'linear',
+          'raster-fade-duration': 0,
+        },
+      },
+      'route-casing',
+    )
+    fieldRef.current = { field, ctx }
+    // The frame effect below handles later hour/metric changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heatmap, ready])
 
-  // --- heatmap frame: just swap the paint expression (no data upload) -------
+  // --- heatmap frame: repaint the small canvas, no data upload ----------------
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !ready) return
-    map.setPaintProperty('heat', 'circle-color', heatColorExpr(metric, hour))
+    const f = fieldRef.current
+    if (!map || !ready || !f) return
+    f.field.draw(f.ctx, metric, hour)
+    const src = map.getSource('heat-field') as mapboxgl.CanvasSource | undefined
+    // play() + pause() re-uploads the canvas once without starting a render loop.
+    src?.play()
+    src?.pause()
   }, [hour, metric, ready])
 
   // --- truck positions at the slider time -----------------------------------
@@ -213,7 +261,7 @@ export function MapView(props: Props) {
       if (pos)
         features.push({
           type: 'Feature',
-          properties: { route: r.id, label: r.name.slice(-1), color: ROUTE_COLORS[r.id] },
+          properties: { route: r.id, label: r.id.toUpperCase() },
           geometry: { type: 'Point', coordinates: pos },
         })
     }
@@ -237,11 +285,50 @@ export function MapView(props: Props) {
   return <div ref={container} className="map" />
 }
 
+/** The point a given fraction of the way along a line, by distance. */
+function pointAlong(line: [number, number][], frac: number): [number, number] {
+  const seg = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i][0], (p[1] - line[i][1]) * 1.3))
+  let target = seg.reduce((a, b) => a + b, 0) * frac
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i]) {
+      const t = seg[i] ? target / seg[i] : 0
+      return [line[i][0] + (line[i + 1][0] - line[i][0]) * t, line[i][1] + (line[i + 1][1] - line[i][1]) * t]
+    }
+    target -= seg[i]
+  }
+  return line[line.length - 1]
+}
+
+/** A stretchable rounded-rectangle image for pill-shaped map labels. */
+function addPill(map: mapboxgl.Map, id: string, fill: string, stroke: string) {
+  const px = 2 // pixel ratio
+  const size = 24 * px
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  g.fillStyle = fill
+  g.strokeStyle = stroke
+  g.lineWidth = px
+  g.beginPath()
+  g.roundRect(px / 2, px / 2, size - px, size - px, 5 * px)
+  g.fill()
+  g.stroke()
+  map.addImage(id, g.getImageData(0, 0, size, size), {
+    pixelRatio: px,
+    stretchX: [[8 * px, 16 * px]],
+    stretchY: [[8 * px, 16 * px]],
+    content: [6 * px, 5 * px, 18 * px, 19 * px],
+  })
+}
+
 function addLayers(map: mapboxgl.Map) {
+  addPill(map, 'pill', '#142126', '#3a545e')
+  addPill(map, 'pill-on', '#f4f1e8', '#f4f1e8')
   const firstSymbol = map.getStyle().layers?.find((l) => l.type === 'symbol')?.id
-  for (const id of ['heat', 'routes', 'segments', 'checkpoints', 'trucks']) {
+  for (const id of ['heat', 'routes', 'segments', 'checkpoints', 'labels', 'trucks']) {
     map.addSource(id, { type: 'geojson', data: EMPTY })
   }
+  // Hover targets for the weather field (the field itself is a canvas raster).
   map.addLayer(
     {
       id: 'heat',
@@ -249,10 +336,8 @@ function addLayers(map: mapboxgl.Map) {
       source: 'heat',
       paint: {
         'circle-radius': 20,
-        'circle-blur': 1,
-        'circle-opacity': 0.5,
-        'circle-color': 'rgba(0,0,0,0)',
-        'circle-color-transition': { duration: 0 },
+        'circle-opacity': 0,
+        'circle-color': '#000',
       },
     },
     firstSymbol,
@@ -262,18 +347,19 @@ function addLayers(map: mapboxgl.Map) {
       id: 'route-casing',
       type: 'line',
       source: 'routes',
-      layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['-', 10, ['get', 'rank']] },
-      paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.95 },
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': INK, 'line-width': 6, 'line-opacity': 0.9 },
     },
     firstSymbol,
   )
+  // Alternatives are drawn in one neutral grey: hue is reserved for risk.
   map.addLayer(
     {
       id: 'route-base',
       type: 'line',
       source: 'routes',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.6, 'line-dasharray': [2, 1.2] },
+      paint: { 'line-color': ROUTE_GREY, 'line-width': 3 },
     },
     firstSymbol,
   )
@@ -283,7 +369,7 @@ function addLayers(map: mapboxgl.Map) {
       type: 'line',
       source: 'segments',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': RISK_COLOR_EXPR, 'line-width': 6 },
+      paint: { 'line-color': RISK_COLOR_EXPR, 'line-width': 5 },
     },
     firstSymbol,
   )
@@ -294,19 +380,36 @@ function addLayers(map: mapboxgl.Map) {
     paint: {
       'circle-color': RISK_COLOR_EXPR,
       'circle-radius': 5,
-      'circle-stroke-color': '#fff',
+      'circle-stroke-color': INK,
       'circle-stroke-width': 1.5,
     },
+  })
+  map.addLayer({
+    id: 'route-labels',
+    type: 'symbol',
+    source: 'labels',
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-size': 12,
+      'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+      'text-letter-spacing': 0.03,
+      'icon-image': 'pill',
+      'icon-text-fit': 'both',
+      'icon-text-fit-padding': [3, 8, 3, 8],
+      'text-allow-overlap': true,
+      'icon-allow-overlap': true,
+    },
+    paint: { 'text-color': '#d5e1e4' },
   })
   map.addLayer({
     id: 'trucks',
     type: 'circle',
     source: 'trucks',
     paint: {
-      'circle-radius': 11,
-      'circle-color': ['get', 'color'],
-      'circle-stroke-color': '#fff',
-      'circle-stroke-width': 2.5,
+      'circle-radius': 10,
+      'circle-color': '#f4f1e8',
+      'circle-stroke-color': INK,
+      'circle-stroke-width': 2,
     },
   })
   map.addLayer({
@@ -315,11 +418,12 @@ function addLayers(map: mapboxgl.Map) {
     source: 'trucks',
     layout: {
       'text-field': ['get', 'label'],
-      'text-size': 12,
+      'text-size': 11,
       'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
       'text-allow-overlap': true,
+      'icon-allow-overlap': true,
     },
-    paint: { 'text-color': '#fff' },
+    paint: { 'text-color': INK },
   })
 }
 
