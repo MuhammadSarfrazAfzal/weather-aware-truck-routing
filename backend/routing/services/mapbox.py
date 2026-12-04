@@ -153,12 +153,23 @@ def _overlap_fraction(candidate: RawRoute, existing: RawRoute) -> float:
 
 
 def _forced_alternatives(primary: RawRoute, origin: LonLat, dest: LonLat) -> list[RawRoute]:
+    """Routes forced through via points beside the main route.
+
+    Tries both sides, at 1/3, 1/2 and 2/3 of the way, at a near and a far
+    offset: a single point often snaps back onto the main road (e.g. on short
+    trips with a parallel highway), so a small spread of points finds real
+    alternatives far more reliably.
+    """
     straight = haversine_mi(origin, dest)
-    mid = primary.coords[len(primary.coords) // 2]
     heading = bearing_deg(origin, dest)
-    offset = min(150.0, max(15.0, straight * 0.15))
-    vias = [offset_point(mid, heading + side, offset) for side in (90, -90)]
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    n = len(primary.coords)
+    vias = [
+        offset_point(primary.coords[int(n * frac)], heading + side, min(150.0, max(8.0, straight * ratio)))
+        for frac in (0.5, 1 / 3, 2 / 3)
+        for ratio in (0.12, 0.25)
+        for side in (90, -90)
+    ]
+    with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda v: _safe_directions([origin, v, dest]), vias))
     return [r[0] for r in results if r]
 
