@@ -567,7 +567,7 @@
 }
 .load-list li {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr 6.5em;
   gap: 8px;
   padding: 12px 0;
   border-bottom: 1px solid rgb(255 255 255 / 0.14);
@@ -576,6 +576,7 @@
   color: rgb(255 255 255 / 0.65);
 }
 .load-list b {
+  text-align: right;
   font-weight: 500;
   color: #e5c8ef;
 }
@@ -1070,7 +1071,23 @@
 
 @media (max-width: 680px) {
   .wrap {
-    padding: 0 18px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .statement,
+  .features,
+  .shots,
+  .who,
+  .faq {
+    padding-top: 80px;
+  }
+  .how {
+    margin-top: 80px;
+    padding: 64px 0;
+  }
+  .cta-band {
+    padding-top: 80px;
+    padding-bottom: 80px;
   }
   .hero {
     padding-top: 44px;
