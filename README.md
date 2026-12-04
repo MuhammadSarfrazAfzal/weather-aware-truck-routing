@@ -9,6 +9,12 @@ A React + Django app that helps a truck driver choose the safest route for a tri
 **Output:** 3 route options on a map with weather checkpoints, ETAs and risk levels, plus a
 recommendation and the reason for it, and a corridor weather heatmap with a 0–48 h forecast slider.
 
+**Search:** the origin and destination boxes work like Google Maps. Type any city, town, address,
+postcode, airport, port or landmark anywhere in the world and pick from the suggestions, use
+"Your location", or click anywhere on the map and choose "Set as origin / destination". Suggestions
+merge Mapbox Geocoding (cities and addresses, good at partial names) with Mapbox Search Box
+(airports and points of interest), in English.
+
 ## How it works
 
 ```
@@ -98,7 +104,7 @@ same thing as on a checkpoint.
   in-memory cache for geocodes, routes and forecasts). Pure domain logic lives in `routing/domain/`,
   API clients in `routing/services/`.
 - **Frontend:** React 19 + TypeScript (Vite), Mapbox GL JS.
-- **APIs:** Mapbox (geocoding, directions, map tiles, address autocomplete), Open-Meteo (forecast,
+- **APIs:** Mapbox (geocoding, Search Box for places/POIs, directions, map tiles), Open-Meteo (forecast,
   no key needed).
 
 ## Run locally
